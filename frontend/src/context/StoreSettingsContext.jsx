@@ -44,6 +44,18 @@ export function StoreSettingsProvider({ children }) {
     refreshSettings()
   }, [refreshSettings])
 
+  useEffect(() => {
+    if (!settings.logo) return
+
+    let favicon = document.querySelector('link[rel="icon"]')
+    if (!favicon) {
+      favicon = document.createElement('link')
+      favicon.rel = 'icon'
+      document.head.appendChild(favicon)
+    }
+    favicon.href = settings.logo
+  }, [settings.logo])
+
   return (
     <StoreSettingsContext.Provider value={{ settings, loading, refreshSettings }}>
       {children}

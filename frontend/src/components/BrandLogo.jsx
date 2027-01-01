@@ -12,7 +12,7 @@ export default function BrandLogo({ className = '', tone = 'light' }) {
         <img
           src={settings.logo}
           alt={name}
-          className="h-10 w-auto object-contain"
+          className="h-14 w-auto max-w-[72px] shrink-0 object-contain sm:h-16"
         />
         <span
           className={`font-serif text-xl font-medium tracking-[0.02em] hidden sm:inline transition-editorial ${
