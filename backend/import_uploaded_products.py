@@ -9,7 +9,7 @@ django.setup()
 
 from django.conf import settings
 from django.utils.text import slugify
-from catalog.models import Product, ProductCategory, ProductCollection, ProductImage, ProductSize
+from catalog.models import Product, ProductCategory, ProductCollection, ProductImage
 
 UPLOAD_ROOT = r"C:\Users\ADMIN\Downloads\Asili creations\product_uploads"
 MEDIA_PRODUCTS_DIR = os.path.join(settings.MEDIA_ROOT, "products")
@@ -33,7 +33,6 @@ LABEL_SINGULAR = {
     "other": "Handcrafted Décor Piece",
 }
 
-sizes = list(ProductSize.objects.filter(is_active=True))
 collections = list(ProductCollection.objects.filter(is_active=True))
 
 def enhance_and_save(src_path, dst_path):
@@ -124,8 +123,7 @@ for folder, (slug, cat_name, cat_desc, default_price, sort_order) in CATEGORY_MA
             is_published=True,
             is_demo=False,
         )
-        if sizes:
-            product.applicable_sizes.set(sizes)
+        product.applicable_sizes.set(category.applicable_sizes.all())
         if collections:
             product.collections.add(collections[0])
 

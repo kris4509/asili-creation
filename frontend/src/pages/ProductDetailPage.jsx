@@ -189,6 +189,9 @@ export default function ProductDetailPage() {
           </div>
 
           <p className="text-taupe leading-[1.7] max-w-[56ch]">{product.description}</p>
+          <p className="text-xs uppercase tracking-[0.14em] text-bronze bg-ivory border border-hairline px-3.5 py-2.5">
+            Handmade to order in Nakuru — production timeline &amp; final pricing confirmed via WhatsApp.
+          </p>
 
           {/* Size selector */}
           {product.available_sizes?.length > 0 && (
@@ -309,10 +312,16 @@ export default function ProductDetailPage() {
             </button>
           </div>
 
-          <div className="pt-1 space-y-3">
+          <div className="pt-1 space-y-2.5">
             <WhatsAppLink message={waMsg} label="Enquire on WhatsApp" className="w-full justify-center" />
+            <WhatsAppLink
+              message={`Hello Asili Creations, I would like to request a custom design based on ${displayName} (preferred colors/size/quantity: ).`}
+              label="Request Custom Design on WhatsApp"
+              variant="gold"
+              className="w-full justify-center"
+            />
             <p className="text-xs text-taupe leading-relaxed">
-              For special colours, custom sizes, or personalised designs, reach out directly on WhatsApp.
+              Need custom colours, sizes, or matching sets? Message us directly on WhatsApp.
             </p>
           </div>
 

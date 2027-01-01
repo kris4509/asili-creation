@@ -74,6 +74,10 @@ class OrderComplaintSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "order", "created_at"]
 
 
+class CheckoutEmailSerializer(serializers.Serializer):
+    customer_email = serializers.EmailField(required=False, allow_blank=True)
+
+
 class OrderSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)
     payments = PaymentSerializer(many=True, read_only=True)
@@ -83,6 +87,8 @@ class OrderSerializer(serializers.ModelSerializer):
     amount_paid = serializers.SerializerMethodField()
     outstanding_balance = serializers.SerializerMethodField()
     status_display = serializers.CharField(source="get_status_display", read_only=True)
+    payment_status = serializers.CharField(read_only=True)
+    payment_status_display = serializers.CharField(read_only=True)
 
     class Meta:
         model = Order
@@ -106,6 +112,8 @@ class OrderSerializer(serializers.ModelSerializer):
             "total_amount",
             "amount_paid",
             "outstanding_balance",
+            "payment_status",
+            "payment_status_display",
             "has_negotiated_items",
             "status",
             "status_display",
@@ -129,3 +137,18 @@ class OrderSerializer(serializers.ModelSerializer):
 
     def get_outstanding_balance(self, obj):
         return str(obj.outstanding_balance)
+
+
+class OrderRecoveryRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+    def validate_email(self, value):
+        return value.strip().lower()
+
+
+class OrderRecoveryVerifySerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    code = serializers.RegexField(r"^\d{6}$")
+
+    def validate_email(self, value):
+        return value.strip().lower()

@@ -19,13 +19,10 @@ class Order(models.Model):
     STATUS_CHOICES = [
         ("pending_confirmation", "Pending Confirmation"),
         ("confirmed", "Confirmed"),
-        ("payment_in_progress", "Payment in Progress"),
         ("in_production", "In Production"),
-        ("production_completed", "Production Completed"),
         ("ready_for_delivery", "Ready for Delivery"),
-        ("delivery_arranged", "Delivery Arranged"),
         ("out_for_delivery", "Out for Delivery"),
-        ("delivered", "Delivered"),
+        ("completed", "Completed"),
         ("cancelled", "Cancelled"),
     ]
     PAYMENT_ARRANGEMENT_CHOICES = [
@@ -89,6 +86,24 @@ class Order(models.Model):
         bal = Decimal(self.total_amount) - self.amount_paid
         return max(bal, Decimal("0.00")).quantize(Decimal("0.01"))
 
+    @property
+    def payment_status(self) -> str:
+        paid = self.amount_paid
+        total = Decimal(self.total_amount)
+        if total > 0 and paid >= total:
+            return "paid"
+        if paid > 0:
+            return "partially_paid"
+        return "unpaid"
+
+    @property
+    def payment_status_display(self) -> str:
+        return {
+            "paid": "Paid",
+            "partially_paid": "Partially Paid",
+            "unpaid": "Unpaid",
+        }.get(self.payment_status, "Unpaid")
+
     def recalculate_totals(self):
         sub = self.items.aggregate(s=Sum("line_total"))["s"] or Decimal("0.00")
         self.subtotal = Decimal(sub).quantize(Decimal("0.01"))
@@ -98,6 +113,19 @@ class Order(models.Model):
 
     def __str__(self):
         return f"{self.order_reference} — {self.customer_name}"
+
+
+class OrderRecoveryCode(models.Model):
+    email = models.EmailField(db_index=True)
+    code_hash = models.CharField(max_length=128)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["email", "created_at"])]
 
 
 class OrderItem(models.Model):

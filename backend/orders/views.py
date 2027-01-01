@@ -1,5 +1,8 @@
+import secrets
 from decimal import Decimal
+from datetime import timedelta
 
+from django.contrib.auth.hashers import check_password, make_password
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
@@ -7,6 +10,7 @@ from django.utils import timezone
 from rest_framework import generics, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
 from cart.views import get_or_create_cart
@@ -14,8 +18,27 @@ from catalog.models import Product, ProductSize
 from catalog.services import calculate_item_pricing
 from delivery.models import DeliveryRecord, DeliveryZone
 from delivery.views import DeliveryRecordSerializer
-from orders.models import Order, OrderComplaint, OrderItem, OrderStatusHistory
-from orders.serializers import OrderComplaintSerializer, OrderSerializer
+from orders.email import (
+    email_delivery_configured,
+    send_order_confirmation_email,
+    send_order_recovery_code_email,
+)
+from orders.models import Order, OrderComplaint, OrderItem, OrderRecoveryCode, OrderStatusHistory
+from orders.serializers import (
+    CheckoutEmailSerializer,
+    OrderComplaintSerializer,
+    OrderRecoveryRequestSerializer,
+    OrderRecoveryVerifySerializer,
+    OrderSerializer,
+)
+
+
+class OrderRecoveryRequestThrottle(AnonRateThrottle):
+    scope = "order_recovery_request"
+
+
+class OrderRecoveryVerifyThrottle(AnonRateThrottle):
+    scope = "order_recovery_verify"
 
 
 class CheckoutView(APIView):
@@ -26,8 +49,48 @@ class CheckoutView(APIView):
     """
     permission_classes = [permissions.AllowAny]
 
-    @transaction.atomic
     def post(self, request):
+        email_serializer = CheckoutEmailSerializer(
+            data={"customer_email": request.data.get("customer_email") or ""}
+        )
+        if not email_serializer.is_valid():
+            return Response(email_serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        recipient = email_serializer.validated_data.get("customer_email", "")
+        response = self.create_order(request, recipient)
+        if response.status_code != status.HTTP_201_CREATED:
+            return response
+
+        payload = dict(response.data)
+        if not recipient:
+            notification = {
+                "sent": False,
+                "detail": "No email address was provided at checkout.",
+            }
+        elif not email_delivery_configured():
+            notification = {
+                "sent": False,
+                "detail": "Email delivery is not configured yet. Keep your order reference.",
+            }
+        else:
+            sent = send_order_confirmation_email(
+                recipient,
+                payload["order_reference"],
+                payload["total_amount"],
+            )
+            notification = {
+                "sent": sent,
+                "detail": (
+                    "Order reference and tracking link emailed."
+                    if sent
+                    else "Email could not be sent. Keep your order reference."
+                ),
+            }
+        payload["email_notification"] = notification
+        return Response(payload, status=response.status_code)
+
+    @transaction.atomic
+    def create_order(self, request, customer_email):
         cart = get_or_create_cart(request)
         cart_items = list(cart.items.select_related("product", "size").prefetch_related("product__price_tiers"))
         if not cart_items:
@@ -59,7 +122,7 @@ class CheckoutView(APIView):
             user=request.user if request.user.is_authenticated else None,
             customer_name=customer_name,
             customer_phone=customer_phone,
-            customer_email=(request.data.get("customer_email") or "").strip(),
+            customer_email=customer_email,
             county=county,
             town=town,
             estate_area=(request.data.get("estate_area") or "").strip(),
@@ -168,6 +231,8 @@ class GuestTrackOrderView(APIView):
                 "total_amount": str(order.total_amount),
                 "amount_paid": str(order.amount_paid),
                 "outstanding_balance": str(order.outstanding_balance),
+                "payment_status": order.payment_status,
+                "payment_status_display": order.payment_status_display,
                 "has_negotiated_items": order.has_negotiated_items,
                 "payment_arrangement": order.payment_arrangement,
                 "production_estimated_completion": order.production_estimated_completion,
@@ -193,6 +258,112 @@ class GuestTrackOrderView(APIView):
                     for h in order.status_history.all()
                 ],
                 "created_at": order.created_at,
+            }
+        )
+
+
+class OrderRecoveryRequestView(APIView):
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [OrderRecoveryRequestThrottle]
+
+    def post(self, request):
+        serializer = OrderRecoveryRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+
+        if not email_delivery_configured():
+            return Response(
+                {"detail": "Email recovery is not available yet. Use a saved reference or contact us."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        now = timezone.now()
+        recent_codes = OrderRecoveryCode.objects.filter(
+            email__iexact=email,
+            created_at__gte=now - timedelta(hours=1),
+        )
+        if recent_codes.filter(created_at__gte=now - timedelta(seconds=60)).exists():
+            return Response(
+                {"detail": "If an order matches that email, a recovery code will be sent."},
+                status=status.HTTP_202_ACCEPTED,
+            )
+        if recent_codes.count() >= 5:
+            return Response(
+                {"detail": "If an order matches that email, a recovery code will be sent."},
+                status=status.HTTP_202_ACCEPTED,
+            )
+
+        if Order.objects.filter(customer_email__iexact=email).exists():
+            OrderRecoveryCode.objects.filter(
+                email__iexact=email,
+                consumed_at__isnull=True,
+            ).update(consumed_at=now)
+
+            code = f"{secrets.randbelow(1_000_000):06d}"
+            recovery = OrderRecoveryCode.objects.create(
+                email=email,
+                code_hash=make_password(code),
+                expires_at=now + timedelta(minutes=10),
+            )
+            if not send_order_recovery_code_email(email, code, 10):
+                recovery.consumed_at = now
+                recovery.save(update_fields=["consumed_at"])
+
+        return Response(
+            {"detail": "If an order matches that email, a recovery code will be sent."},
+            status=status.HTTP_202_ACCEPTED,
+        )
+
+
+class OrderRecoveryVerifyView(APIView):
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [OrderRecoveryVerifyThrottle]
+
+    @transaction.atomic
+    def post(self, request):
+        serializer = OrderRecoveryVerifySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+        code = serializer.validated_data["code"]
+        now = timezone.now()
+
+        recovery = (
+            OrderRecoveryCode.objects.select_for_update()
+            .filter(
+                email__iexact=email,
+                expires_at__gt=now,
+                consumed_at__isnull=True,
+                attempts__lt=5,
+            )
+            .first()
+        )
+        if not recovery:
+            return Response(
+                {"detail": "The recovery code is invalid or expired."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not check_password(code, recovery.code_hash):
+            recovery.attempts += 1
+            recovery.save(update_fields=["attempts"])
+            return Response(
+                {"detail": "The recovery code is invalid or expired."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        recovery.consumed_at = now
+        recovery.save(update_fields=["consumed_at"])
+        orders = Order.objects.filter(customer_email__iexact=email).order_by("-created_at")[:20]
+        return Response(
+            {
+                "orders": [
+                    {
+                        "order_reference": order.order_reference,
+                        "status_display": order.get_status_display(),
+                        "created_at": order.created_at,
+                    }
+                    for order in orders
+                ]
             }
         )
 
@@ -343,3 +514,61 @@ class AdminOrderViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         complaint = serializer.save(order=order)
         return Response(OrderComplaintSerializer(complaint).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["patch"], url_path="adjust-pricing")
+    @transaction.atomic
+    def adjust_pricing(self, request, pk=None):
+        """
+        Allow the administrator to negotiate and override order item unit prices
+        and/or delivery fee, then recalculate authoritative order totals.
+        """
+        order = self.get_object()
+        items_data = request.data.get("items", [])
+        changes = []
+
+        for entry in items_data:
+            item_id = entry.get("id")
+            new_unit_raw = entry.get("unit_price")
+            if item_id is None or new_unit_raw in (None, ""):
+                continue
+            item = order.items.filter(pk=item_id).first()
+            if not item:
+                continue
+            new_unit = Decimal(str(new_unit_raw)).quantize(Decimal("0.01"))
+            if new_unit < Decimal("0.00"):
+                return Response({"detail": "Unit price cannot be negative."}, status=status.HTTP_400_BAD_REQUEST)
+            item.unit_price = new_unit
+            item.line_total = (new_unit * item.quantity).quantize(Decimal("0.01"))
+            item.is_negotiated = False
+            item.tier_applied = "Negotiated"
+            item.save(update_fields=["unit_price", "line_total", "is_negotiated", "tier_applied"])
+            changes.append(f"{item.product_name}: KSh {new_unit}")
+
+        delivery_fee_raw = request.data.get("delivery_fee")
+        if delivery_fee_raw not in (None, ""):
+            new_fee = Decimal(str(delivery_fee_raw)).quantize(Decimal("0.01"))
+            if new_fee < Decimal("0.00"):
+                return Response({"detail": "Delivery fee cannot be negative."}, status=status.HTTP_400_BAD_REQUEST)
+            order.delivery_fee = new_fee
+            order.save(update_fields=["delivery_fee", "updated_at"])
+            if hasattr(order, "delivery_record"):
+                order.delivery_record.charge = new_fee
+                order.delivery_record.save(update_fields=["charge", "updated_at"])
+            changes.append(f"Delivery: KSh {new_fee}")
+
+        order.recalculate_totals()
+
+        if changes:
+            note = (request.data.get("note") or "").strip()
+            summary = "Pricing adjusted by admin — " + "; ".join(changes)
+            if note:
+                summary += f" ({note})"
+            OrderStatusHistory.objects.create(
+                order=order,
+                from_status=order.status,
+                to_status=order.status,
+                note=summary,
+                changed_by=request.user,
+            )
+
+        return Response(OrderSerializer(order).data)

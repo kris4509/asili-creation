@@ -93,6 +93,7 @@ class ProductListSerializer(serializers.ModelSerializer):
     primary_image = serializers.SerializerMethodField()
     available_sizes = serializers.SerializerMethodField()
     price_tiers = QuantityPriceTierSerializer(many=True, read_only=True)
+    size_prices = ProductSizePriceSerializer(many=True, read_only=True)
     collections = ProductCollectionSerializer(many=True, read_only=True)
 
     class Meta:
@@ -111,6 +112,7 @@ class ProductListSerializer(serializers.ModelSerializer):
             "primary_image",
             "available_sizes",
             "price_tiers",
+            "size_prices",
             "is_featured",
             "is_published",
             "is_demo",
@@ -133,7 +135,6 @@ class ProductListSerializer(serializers.ModelSerializer):
 
 class ProductDetailSerializer(ProductListSerializer):
     images = ProductImageSerializer(many=True, read_only=True)
-    size_prices = ProductSizePriceSerializer(many=True, read_only=True)
     category_id = serializers.PrimaryKeyRelatedField(
         source="category", queryset=ProductCategory.objects.all(), write_only=True, required=False
     )

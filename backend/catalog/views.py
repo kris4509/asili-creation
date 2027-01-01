@@ -65,7 +65,7 @@ class PublicProductListView(generics.ListAPIView):
         qs = (
             Product.objects.filter(is_published=True, category__is_active=True)
             .select_related("category")
-            .prefetch_related("images", "collections", "applicable_sizes", "price_tiers", "size_prices")
+            .prefetch_related("images", "collections", "applicable_sizes", "price_tiers", "size_prices__size")
         )
         params = self.request.query_params
 

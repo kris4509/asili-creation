@@ -21,13 +21,10 @@ import { formatKSh } from '../../utils/format'
 const ORDER_STATUSES = [
   ['pending_confirmation', 'Pending Confirmation'],
   ['confirmed', 'Confirmed'],
-  ['payment_in_progress', 'Payment in Progress'],
   ['in_production', 'In Production'],
-  ['production_completed', 'Production Completed'],
   ['ready_for_delivery', 'Ready for Delivery'],
-  ['delivery_arranged', 'Delivery Arranged'],
   ['out_for_delivery', 'Out for Delivery'],
-  ['delivered', 'Delivered'],
+  ['completed', 'Completed'],
   ['cancelled', 'Cancelled'],
 ]
 
@@ -213,6 +210,9 @@ function OrdersTab() {
   const [expandedId, setExpandedId] = useState(null)
   const [complaintForm, setComplaintForm] = useState({ reason: '', details: '', resolution: '', refund_amount: '0', refund_status: 'pending' })
   const [deliveryForm, setDeliveryForm] = useState({ status: 'pending', expected_date: '', charge: '0', agreed_arrangement: '', notes: '' })
+  const [priceEdits, setPriceEdits] = useState({})
+  const [priceDeliveryFee, setPriceDeliveryFee] = useState('0')
+  const [priceNote, setPriceNote] = useState('')
 
   const toggleExpand = (order) => {
     if (expandedId === order.id) {
@@ -228,7 +228,27 @@ function OrdersTab() {
       agreed_arrangement: dr.agreed_arrangement || '',
       notes: dr.notes || '',
     })
+    const initialPrices = {}
+    ;(order.items || []).forEach((it) => {
+      initialPrices[it.id] = it.unit_price ?? ''
+    })
+    setPriceEdits(initialPrices)
+    setPriceDeliveryFee(order.delivery_fee ?? '0')
+    setPriceNote('')
     setComplaintForm({ reason: '', details: '', resolution: '', refund_amount: '0', refund_status: 'pending' })
+  }
+
+  const savePricing = async (order) => {
+    const items = (order.items || [])
+      .filter((it) => priceEdits[it.id] !== '' && priceEdits[it.id] !== undefined)
+      .map((it) => ({ id: it.id, unit_price: priceEdits[it.id] }))
+    await apiClient.patch(`/admin/orders/${order.id}/adjust-pricing/`, {
+      items,
+      delivery_fee: priceDeliveryFee,
+      note: priceNote,
+    })
+    setPriceNote('')
+    loadOrders()
   }
 
   const saveDelivery = async (orderId) => {
@@ -349,7 +369,12 @@ function OrdersTab() {
                   </td>
                   <td className="p-3 whitespace-nowrap">
                     <div>{formatKSh(o.total_amount)}</div>
-                    <div className="text-xs text-earth">Bal: {formatKSh(o.outstanding_balance)}</div>
+                    <div className="text-xs text-earth">
+                      Bal: {formatKSh(o.outstanding_balance)} ·{' '}
+                      <span className="uppercase font-medium">
+                        {o.payment_status_display || 'Unpaid'}
+                      </span>
+                    </div>
                   </td>
                   <td className="p-3">
                     <input
@@ -381,7 +406,59 @@ function OrdersTab() {
                 {expandedId === o.id && (
                   <tr key={`${o.id}-details`} className="bg-ivory-dark/40">
                     <td colSpan={6} className="p-5">
-                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
+                      <div className="space-y-6 text-xs">
+                        <div className="border-b border-sand/60 pb-5 space-y-3">
+                          <p className="uppercase tracking-[0.14em] text-earth font-medium">Negotiate / Override Order Prices</p>
+                          <div className="space-y-2">
+                            {(o.items || []).map((it) => (
+                              <div key={it.id} className="flex flex-wrap items-center justify-between gap-3 bg-ivory border border-sand/60 px-3 py-2">
+                                <span>
+                                  {it.product_name}{it.size_label ? ` (${it.size_label})` : ''} &times; {it.quantity}
+                                  {it.tier_applied && <span className="text-charcoal-soft ml-1.5">[{it.tier_applied}]</span>}
+                                </span>
+                                <label className="flex items-center gap-2">
+                                  <span className="text-charcoal-soft">Unit KSh</span>
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    value={priceEdits[it.id] ?? ''}
+                                    onChange={(e) => setPriceEdits({ ...priceEdits, [it.id]: e.target.value })}
+                                    className="w-28 bg-ivory border border-sand px-2 py-1"
+                                  />
+                                </label>
+                              </div>
+                            ))}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3">
+                            <label className="flex items-center gap-2">
+                              <span className="text-charcoal-soft">Delivery Fee (KSh)</span>
+                              <input
+                                type="number"
+                                step="0.01"
+                                min="0"
+                                value={priceDeliveryFee}
+                                onChange={(e) => setPriceDeliveryFee(e.target.value)}
+                                className="w-28 bg-ivory border border-sand px-2 py-1"
+                              />
+                            </label>
+                            <input
+                              placeholder="Optional note (e.g. wholesale discount)"
+                              value={priceNote}
+                              onChange={(e) => setPriceNote(e.target.value)}
+                              className="flex-1 min-w-[200px] bg-ivory border border-sand px-2 py-1"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => savePricing(o)}
+                              className="bg-charcoal text-ivory px-4 py-1.5 uppercase tracking-[0.14em] hover:bg-earth"
+                            >
+                              Save Final Prices
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                         <div className="space-y-3">
                           <p className="uppercase tracking-[0.14em] text-earth font-medium">Delivery Record</p>
                           <div className="grid grid-cols-2 gap-2">
@@ -498,6 +575,7 @@ function OrdersTab() {
                             </button>
                           </form>
                         </div>
+                        </div>
                       </div>
                     </td>
                   </tr>
@@ -519,6 +597,11 @@ function ProductsTab() {
   const [categories, setCategories] = useState([])
   const [showAdd, setShowAdd] = useState(false)
   const [form, setForm] = useState({ name: '', category_id: '', base_price: '', design_pattern: '', description: '' })
+  const [editingProduct, setEditingProduct] = useState(null)
+  const [sizePrices, setSizePrices] = useState([])
+  const [sizePricesLoading, setSizePricesLoading] = useState(false)
+  const [sizePricesSaving, setSizePricesSaving] = useState(false)
+  const [sizePricesError, setSizePricesError] = useState('')
 
   const load = useCallback(() => {
     apiClient.get('/admin/products/').then((r) => setProducts(r.data?.results || r.data || [])).catch(() => {})
@@ -532,6 +615,8 @@ function ProductsTab() {
     await apiClient.post('/admin/products/', { ...form, is_published: true, is_demo: false })
     setForm({ name: '', category_id: '', base_price: '', design_pattern: '', description: '' })
     setShowAdd(false)
+    setEditingProduct(null)
+    setSizePrices([])
     load()
   }
 
@@ -539,6 +624,44 @@ function ProductsTab() {
     await apiClient.patch(`/admin/products/${p.id}/`, { is_published: !p.is_published })
     load()
   }
+
+  const loadSizePrices = useCallback(async (productId) => {
+    setSizePricesLoading(true)
+    setSizePricesError('')
+    try {
+      const prodRes = await apiClient.get(`/admin/products/${productId}/`)
+      const product = prodRes.data
+      const existingPrices = product.size_prices || []
+      const merged = (product.available_sizes || []).map((size) => {
+        const existing = existingPrices.find((sp) => String(sp.size) === String(size.id))
+        return { size: size.id, price: existing?.price ?? '', size_label: size.label }
+      })
+      setSizePrices(merged)
+    } catch (error) {
+      setSizePrices([])
+      setSizePricesError(error.response?.data?.detail || 'Could not load size prices. Please try again.')
+    } finally {
+      setSizePricesLoading(false)
+    }
+  }, [])
+
+  const saveSizePrices = useCallback(async (productId) => {
+    setSizePricesSaving(true)
+    setSizePricesError('')
+    try {
+      const pricesToSave = sizePrices
+        .filter((sp) => String(sp.price).trim() !== '')
+        .map(({ size, price }) => ({ size, price }))
+      await apiClient.post(`/admin/products/${productId}/size-prices/`, { size_prices: pricesToSave })
+      setEditingProduct(null)
+      setSizePrices([])
+      load()
+    } catch (error) {
+      setSizePricesError(error.response?.data?.detail || 'Could not save size prices. Please try again.')
+    } finally {
+      setSizePricesSaving(false)
+    }
+  }, [load, sizePrices])
 
   const uploadImage = async (productId, file) => {
     if (!file) return
@@ -581,6 +704,58 @@ function ProductsTab() {
         </form>
       )}
 
+      {editingProduct && (
+        <div className="border border-sand bg-ivory-dark/50 p-6 space-y-4 md:p-8">
+          <h2 className="font-serif text-2xl text-charcoal">Size Prices for {editingProduct ? products.find((p) => p.id === editingProduct)?.name : ''}</h2>
+          <p className="text-sm text-taupe">Set custom prices for each size. Leave price blank to use the product's base price.</p>
+          <div className="space-y-3">
+            {sizePricesLoading && <p className="text-sm text-taupe">Loading sizes...</p>}
+            {!sizePricesLoading && sizePrices.length === 0 && !sizePricesError && (
+              <p className="text-sm text-taupe">No sizes are assigned to this product or its category.</p>
+            )}
+            {sizePrices.map((sp) => (
+              <div key={sp.size} className="flex flex-wrap items-center gap-3 bg-ivory border border-sand/60 px-4 py-3">
+                <span className="text-xs font-medium text-charcoal w-32">{sp.size_label}</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={sp.price ?? ''}
+                  onChange={(e) => {
+                    const updated = sizePrices.map((s) => (s.size === sp.size ? { ...s, price: e.target.value } : s))
+                    setSizePrices(updated)
+                  }}
+                  className="w-24 bg-ivory border border-sand px-2 py-1 text-sm"
+                />
+                <span className="text-xs text-charcoal-soft">KSh</span>
+              </div>
+            ))}
+          </div>
+          {sizePricesError && <p role="alert" className="text-sm text-red-700">{sizePricesError}</p>}
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={() => saveSizePrices(editingProduct)}
+              disabled={sizePricesLoading || sizePricesSaving || Boolean(sizePricesError)}
+              className="bg-charcoal text-ivory px-4 py-2 text-xs uppercase tracking-[0.16em] hover:bg-earth"
+            >
+              {sizePricesSaving ? 'Saving...' : 'Save Size Prices'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingProduct(null)
+                setSizePrices([])
+                setSizePricesError('')
+              }}
+              className="border border-sand px-4 py-2 text-xs uppercase tracking-[0.16em] text-charcoal hover:bg-ivory"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="overflow-x-auto border border-sand">
         <table className="w-full text-sm text-left">
           <thead className="bg-ivory-dark border-b border-sand text-xs uppercase tracking-[0.14em] text-earth">
@@ -591,6 +766,7 @@ function ProductsTab() {
               <th className="p-3">Photo</th>
               <th className="p-3">Status</th>
               <th className="p-3">Action</th>
+              <th className="p-3">Size Prices</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-sand/50">
@@ -619,6 +795,19 @@ function ProductsTab() {
                 <td className="p-3">
                   <button type="button" onClick={() => togglePublish(p)} className="text-xs text-earth underline">
                     {p.is_published ? 'Unpublish' : 'Publish'}
+                  </button>
+                </td>
+                <td className="p-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingProduct(p.id)
+                      setSizePrices([])
+                      loadSizePrices(p.id)
+                    }}
+                    className="text-xs text-earth underline cursor-pointer"
+                  >
+                    Size Prices
                   </button>
                 </td>
               </tr>

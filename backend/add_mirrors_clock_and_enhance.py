@@ -7,7 +7,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "asili_backend.settings")
 django.setup()
 
 from django.conf import settings
-from catalog.models import Product, ProductCategory, ProductCollection, ProductImage, ProductSize
+from catalog.models import Product, ProductCategory, ProductCollection, ProductImage
 
 UPLOAD_DIR = r"C:\Users\ADMIN\.gemini\antigravity\brain\99834ccb-6b0f-4882-8eb0-219dbe52c70f\.user_uploaded"
 MEDIA_PRODUCTS_DIR = os.path.join(settings.MEDIA_ROOT, "products")
@@ -48,7 +48,6 @@ clocks_cat, _ = ProductCategory.objects.get_or_create(
     },
 )
 
-sizes = list(ProductSize.objects.filter(is_active=True))
 collections = list(ProductCollection.objects.filter(is_active=True))
 
 def save_clean_product_image(src_name, dst_name, crop_center_ratio=None):
@@ -132,8 +131,7 @@ for item in NEW_ITEMS:
             "is_demo": False,
         },
     )
-    if sizes:
-        product.applicable_sizes.set(sizes)
+    product.applicable_sizes.set(item["category"].applicable_sizes.all())
     if collections:
         product.collections.add(collections[0])
 

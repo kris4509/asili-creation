@@ -2,10 +2,26 @@ import { Link } from 'react-router-dom'
 import { ArrowUpRight } from 'lucide-react'
 import { formatKSh } from '../utils/format'
 
-export default function ProductCard({ product }) {
+export default function ProductCard({ product, selectedSize = '' }) {
   const image = product.primary_image
   const hasBulk = product.price_tiers && product.price_tiers.length > 1
   const cleanName = product.name.replace(/^\[DEMO\]\s*/i, '')
+  const pricesBySize = new Map(
+    (product.size_prices || []).map((sizePrice) => [String(sizePrice.size), Number(sizePrice.price)])
+  )
+  const availableSizes = product.available_sizes || []
+  const priceForSize = (sizeId) => pricesBySize.get(String(sizeId)) ?? Number(product.base_price)
+  const sizePrices = availableSizes.length
+    ? availableSizes.map((size) => priceForSize(size.id))
+    : [Number(product.base_price)]
+  const selectedPrice = selectedSize
+    ? priceForSize(selectedSize)
+    : null
+  const minPrice = selectedPrice ?? Math.min(...sizePrices)
+  const maxPrice = selectedPrice ?? Math.max(...sizePrices)
+  const displayPrice = minPrice === maxPrice
+    ? formatKSh(minPrice)
+    : `${formatKSh(minPrice)} – ${formatKSh(maxPrice)}`
 
   return (
     <Link
@@ -41,7 +57,7 @@ export default function ProductCard({ product }) {
         <div className="flex items-center justify-between pt-2">
           <div className="flex items-baseline gap-2">
             <p className="tabular-nums text-sm font-medium text-charcoal">
-              {formatKSh(product.base_price)}
+              {displayPrice}
             </p>
             {hasBulk && (
               <p className="text-[11px] text-taupe">· Bulk tiers</p>

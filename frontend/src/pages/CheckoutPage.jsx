@@ -80,16 +80,19 @@ export default function CheckoutPage() {
     <div className="max-w-6xl mx-auto px-5 sm:px-8 py-14">
       <div className="border-b border-sand/60 pb-6 mb-10 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs uppercase tracking-[0.24em] text-earth">Checkout</p>
-          <h1 className="font-serif text-4xl sm:text-5xl text-charcoal mt-1">Place Your Order</h1>
+          <p className="text-xs uppercase tracking-[0.24em] text-earth">Order Request</p>
+          <h1 className="font-serif text-4xl sm:text-5xl text-charcoal mt-1">Submit Order Request</h1>
+          <p className="text-xs text-charcoal-soft mt-2 max-w-xl">
+            Most pieces are handmade to order in Nakuru. Submit your request below — we will confirm final pricing, production timing, delivery, and payment directly via WhatsApp.
+          </p>
         </div>
         {!user && (
           <p className="text-xs text-charcoal-soft">
-            Guest checkout enabled.{' '}
+            No account needed to submit a request.{' '}
             <Link to="/login" className="text-earth underline underline-offset-4">
               Sign in
             </Link>{' '}
-            if you have an account.
+            if you have one.
           </p>
         )}
       </div>
@@ -130,7 +133,7 @@ export default function CheckoutPage() {
               </label>
             </div>
             <label className="block space-y-1.5 text-xs uppercase tracking-[0.14em] text-earth">
-              Email Address (Optional)
+              Email Address (Optional — for order confirmation and reference recovery)
               <input
                 type="email"
                 value={form.customer_email}
@@ -224,8 +227,8 @@ export default function CheckoutPage() {
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               {[
-                { id: 'mpesa', label: settings?.mpesa_enabled ? 'M-Pesa (STK Push)' : 'M-Pesa (Arranged on confirmation)' },
-                { id: 'agreed', label: 'Flexible / Agreed Terms' },
+                { id: 'mpesa', label: 'M-Pesa (Confirmed via WhatsApp — online payment disabled)' },
+                { id: 'agreed', label: 'Deposit / Partial / Agreed Terms' },
               ].map((opt) => (
                 <button
                   key={opt.id}
@@ -297,7 +300,7 @@ export default function CheckoutPage() {
               disabled={submitting}
               className="w-full bg-espresso text-ivory py-4 rounded-[2px] text-[11px] uppercase tracking-[0.18em] font-medium hover:bg-gold hover:text-espresso-ink transition-editorial disabled:opacity-60"
             >
-              {submitting ? 'Placing Order...' : 'Place Order'}
+              {submitting ? 'Submitting Request...' : 'Submit Order Request'}
             </button>
           </div>
         </aside>

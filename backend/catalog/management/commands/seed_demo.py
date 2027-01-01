@@ -37,7 +37,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         StoreSettings.get_solo()
 
-        # Sizes for Table Mats (4-14 inches) and Frames (16-22 inches)
+        # Table mats use 4-14 inches; clocks and mirrors use 16-24 inches.
         mat_sizes = []
         for idx, inch in enumerate([4, 6, 8, 10, 12, 14]):
             s, _ = ProductSize.objects.get_or_create(
@@ -47,7 +47,7 @@ class Command(BaseCommand):
             mat_sizes.append(s)
 
         frame_sizes = []
-        for idx, inch in enumerate([16, 18, 20, 22], start=10):
+        for idx, inch in enumerate([16, 18, 20, 22, 24], start=10):
             s, _ = ProductSize.objects.get_or_create(
                 label=f"{inch} inches",
                 defaults={"value_inches": Decimal(inch), "sort_order": idx},
@@ -64,14 +64,25 @@ class Command(BaseCommand):
         )
         mats_cat.applicable_sizes.set(mat_sizes)
 
-        frames_cat, _ = ProductCategory.objects.get_or_create(
-            name="Beaded Decorative Frames",
+        clocks_cat, _ = ProductCategory.objects.get_or_create(
+            slug="beaded-wall-clocks",
             defaults={
-                "description": "Statement handcrafted beaded frames for walls and curated interiors.",
-                "sort_order": 2,
+                "name": "Beaded Wall Clocks",
+                "description": "Statement wall clocks wrapped in vibrant handcrafted African beadwork.",
+                "sort_order": 4,
             },
         )
-        frames_cat.applicable_sizes.set(frame_sizes)
+        clocks_cat.applicable_sizes.set(frame_sizes)
+
+        mirrors_cat, _ = ProductCategory.objects.get_or_create(
+            slug="beaded-mirrors",
+            defaults={
+                "name": "Beaded Mirrors",
+                "description": "Handcrafted circular mirrors framed in intricate Kenyan glass beadwork.",
+                "sort_order": 5,
+            },
+        )
+        mirrors_cat.applicable_sizes.set(frame_sizes)
 
         # Sample collections (clearly editable from admin)
         heritage_col, _ = ProductCollection.objects.get_or_create(
@@ -120,30 +131,30 @@ class Command(BaseCommand):
                 "label": "DEMO-MAT-2",
             },
             {
-                "name": "[DEMO] Beaded Decorative Frame — Rift Horizon",
-                "category": frames_cat,
+                "name": "[DEMO] Beaded Wall Clock — Rift Horizon",
+                "category": clocks_cat,
                 "collections": [heritage_col, gold_col],
                 "sizes": frame_sizes,
-                "design_pattern": "Hand-strung Geometric Frame Border",
+                "design_pattern": "Hand-strung Geometric Clock Border",
                 "base_price": Decimal("2400.00"),
-                "description": "SAMPLE PRODUCT: Illustrative listing for a beaded wall frame. Actual sizes and prices are managed in Admin Dashboard.",
+                "description": "SAMPLE PRODUCT: Illustrative listing for a beaded wall clock. Actual sizes and prices are managed in Admin Dashboard.",
                 "is_featured": True,
                 "bg": "#C8B49A",
                 "accent": "#292521",
-                "label": "DEMO-FRAME-1",
+                "label": "DEMO-CLOCK-1",
             },
             {
-                "name": "[DEMO] Beaded Decorative Frame — Warm Ochre",
-                "category": frames_cat,
+                "name": "[DEMO] Beaded Mirror — Warm Ochre",
+                "category": mirrors_cat,
                 "collections": [heritage_col],
                 "sizes": frame_sizes,
                 "design_pattern": "Layered Earth & Sand Beadwork",
                 "base_price": Decimal("2200.00"),
-                "description": "SAMPLE PRODUCT: Replace with verified photography and business pricing before launch.",
+                "description": "SAMPLE PRODUCT: Illustrative listing for a beaded mirror. Replace with verified photography and business pricing before launch.",
                 "is_featured": False,
                 "bg": "#79543C",
                 "accent": "#F6F1E7",
-                "label": "DEMO-FRAME-2",
+                "label": "DEMO-MIRROR-1",
             },
         ]
 

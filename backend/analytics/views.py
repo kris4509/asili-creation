@@ -20,9 +20,9 @@ class AdminDashboardOverviewView(APIView):
         new_orders = Order.objects.filter(status="pending_confirmation").count()
         in_production = Order.objects.filter(status="in_production").count()
         awaiting_delivery = Order.objects.filter(
-            status__in=["production_completed", "ready_for_delivery", "delivery_arranged", "out_for_delivery"]
+            status__in=["ready_for_delivery", "out_for_delivery"]
         ).count()
-        completed_orders = Order.objects.filter(status="delivered").count()
+        completed_orders = Order.objects.filter(status="completed").count()
 
         gross_sales = active_orders.aggregate(s=Sum("total_amount"))["s"] or Decimal("0.00")
         total_received = Payment.objects.filter(status="confirmed").aggregate(s=Sum("amount"))["s"] or Decimal("0.00")

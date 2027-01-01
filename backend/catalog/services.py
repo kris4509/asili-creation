@@ -17,13 +17,14 @@ def calculate_item_pricing(
     """
     Calculate authoritative unit price, bulk tier applied, and line total.
     Priority:
-      1. Matching QuantityPriceTier (if is_negotiated=True -> negotiated, else tier.unit_price)
-      2. ProductSizePrice override for the selected size (if present)
+      1. ProductSizePrice override for the selected size (if present)
+      2. Matching QuantityPriceTier (if is_negotiated=True -> negotiated, else tier.unit_price)
       3. Product.base_price
     """
     qty = max(int(quantity), 1)
 
     base_unit = Decimal(product.base_price)
+    size_override = None
     if size is not None:
         size_override = ProductSizePrice.objects.filter(product=product, size=size).first()
         if size_override:
@@ -40,7 +41,7 @@ def calculate_item_pricing(
     unit_price: Optional[Decimal] = base_unit
     tier_label: Optional[str] = None
 
-    if matched_tier:
+    if matched_tier and not (size is not None and size_override):
         upper = f"-{matched_tier.max_quantity}" if matched_tier.max_quantity else "+"
         tier_label = f"{matched_tier.min_quantity}{upper} pcs"
         if matched_tier.is_negotiated:
