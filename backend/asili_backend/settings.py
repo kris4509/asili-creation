@@ -7,6 +7,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import dj_database_url
+from corsheaders.defaults import default_headers
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -140,6 +141,9 @@ CORS_ALLOWED_ORIGINS = [
     ).split(",")
     if origin.strip()
 ]
+if "https://asili-creation.pages.dev" not in CORS_ALLOWED_ORIGINS:
+    CORS_ALLOWED_ORIGINS.append("https://asili-creation.pages.dev")
+CORS_ALLOW_HEADERS = list(default_headers) + ["x-cart-token"]
 CORS_ALLOW_CREDENTIALS = True
 
 # Django REST Framework
